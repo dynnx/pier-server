@@ -46,6 +46,9 @@ No Docker? See [Without Docker](#without-docker). It takes two installs and a do
 - **The whole Pier app in a browser.** Movies, shows, anime, manga, books, sports and live TV, from the add-ons and sources you choose. Nothing to install on the other devices.
 - **One home for your setup.** Profiles, library, watch history, add-ons and keys (TorBox, Real-Debrid, TMDB and so on) live on the server. Sign in from a new browser and everything is already there.
 - **Videos that just play.** When a browser can't play a video's format, the server changes it on the fly with ffmpeg. Seeking still works. A graphics card can do the heavy lifting.
+- **Torrents without a debrid service.** The server fetches them and plays while it fetches. [How it works](#torrents).
+- **Record live TV.** Now, or later from the guide. The server records, so your devices can be off. [How it works](#recordings-and-saved-files).
+- **Save for later.** Videos, books and manga kept on the server, for when the internet is down. [How it works](#recordings-and-saved-files).
 - **Cast to a TV.** Chromecast, Google TV, Roku, DLNA TVs and other Pier apps, from any browser. Your server does the casting. [How it works](#cast-to-a-tv).
 - **Subling.** Learn a language from the subtitles: click a word for its meaning and keep it as a card. Type Subling in the search box of Settings to turn it on or off.
 - **Your iPhone as the remote.** [How it works](#use-an-iphone-as-the-remote).
@@ -54,7 +57,7 @@ No Docker? See [Without Docker](#without-docker). It takes two installs and a do
 - **Plugins.** Nuvio, Seanime, Sora and Luna, Mangayomi, Aidoku, LNReader and Grayjay, each in its own closed box.
 - **Safe by default.** A password on every page, keys encrypted on disk, a read-only Docker container with no extra rights, and a guard that keeps add-ons away from the other devices in your home.
 - **Updates itself.** It tells you when a new version is out, and a small script installs it, keeps the old one, and goes back if something breaks. Pick Public or Beta.
-- **Small.** Plain JavaScript and one package. It runs happily on an old laptop or a NAS.
+- **Small.** Plain JavaScript, and nothing to compile. It runs happily on an old laptop or a NAS.
 
 ### The Pier apps
 
@@ -65,7 +68,8 @@ No Docker? See [Without Docker](#without-docker). It takes two installs and a do
 | iPhone, iPad | [Pier for iPhone and iPad](https://github.com/dynnx/pier-ios) | [Install](https://github.com/dynnx/pier-ios#install) |
 | Apple TV | [Pier for Apple TV](https://github.com/dynnx/pier-apple-tv) | [Install](https://github.com/dynnx/pier-apple-tv#install) |
 | Google TV, Android TV | [Pier for Google TV](https://github.com/dynnx/pier-google-tv) | [Install](https://github.com/dynnx/pier-google-tv#install) |
-| Windows, Linux | [Harbor](https://github.com/HarborCommunity/Harbor), the original app | [Releases](https://github.com/HarborCommunity/Harbor/releases) |
+| Windows | [Pier for Windows](https://github.com/dynnx/pier-windows) | [Releases](https://github.com/dynnx/pier-windows/releases) |
+| Linux | [Harbor](https://github.com/HarborCommunity/Harbor), the original app | [Releases](https://github.com/HarborCommunity/Harbor/releases) |
 
 ## How it works
 
@@ -187,7 +191,7 @@ It downloads the new version, keeps the old folder next to it (`pier-server.prev
 
 Without Docker it does the same and runs `npm ci`; then stop Pier and start it again.
 
-**Installed with `git clone`?** The script leaves a git folder alone. Run `git pull`, then `docker compose up -d --build` (Docker) or `npm ci --omit=dev` and a restart (without Docker).
+**Installed with `git clone`?** The script leaves a git folder alone. Run `git pull`, then `docker compose up -d --build` (Docker) or `npm ci --omit=dev --omit=optional` and a restart (without Docker).
 
 ### Update by itself
 
@@ -209,13 +213,15 @@ Updates replace `docker-compose.yml`. If you changed it, put your changes in `.e
 
 ## Back up
 
-Everything is in one folder: `data` without Docker, or the `harbor-data` volume with Docker. Stop Pier and copy all of it. To copy it out of Docker:
+Your settings are in one folder: `data` without Docker, or the `harbor-data` volume with Docker. Stop Pier and copy all of it. To copy it out of Docker:
 
 ```bash
 docker compose stop
 docker compose cp harbor:/data ./pier-backup
 docker compose start
 ```
+
+Recordings and saved files are in `data/files` without Docker, and in the `harbor-files` volume with Docker (`/files`). They can be large. If you leave them out, Pier lists them but can't play them.
 
 > [!IMPORTANT]
 > Your keys are encrypted, but `secret.key` in the same folder opens them. Keep the backup somewhere private, and keep that file: without it the rest can't be read.
@@ -280,8 +286,37 @@ Plugin code runs in a closed box in your browser. Its calls go through your serv
 These can't work:
 
 - CloudStream plugins, which are made for the app
-- Torrents a plugin finds, unless you use a debrid service
 - Sites that first check whether you are a person, and sites you have to sign in to
+
+## Torrents
+
+With a debrid service in your settings, Pier uses that first. Without one, the server joins the torrent itself.
+
+> [!IMPORTANT]
+> Other people in a torrent can see the internet address of your server. Only use torrents you are allowed to.
+
+- It fetches what you are about to watch, and deletes the oldest pieces when 30 GB are used. `HARBOR_TORRENT_GB` changes that.
+- It shares a little while you watch, and leaves the torrent a few minutes after you stop.
+- It runs in a closed box of its own. It can't write outside its folder, and it never calls a device in your home.
+- `HARBOR_TORRENTS=0` switches it off for everybody. Without Docker it needs Node 22.15 or newer.
+
+## Recordings and saved files
+
+**Recordings** need ffmpeg and a channel list. A plan is kept on the server and starts by itself, also after a restart. Two channels can be recorded at the same time (`HARBOR_RECORDINGS_PARALLEL`), up to 50 GB in all.
+
+**Saved files** are videos, books and manga chapters, up to 100 GB in all. Downloads go on where they stopped. Playlists (HLS) can't be saved.
+
+Both are for everybody who signs in, and can be opened on any of your devices at home while the internet is down.
+
+They need space. Pier always leaves 1 GB of the disk free. To put them on another disk with Docker, write the folder in `.env`. It has to belong to user 1000, the one Pier runs as:
+
+```bash
+sudo mkdir -p /mnt/big/pier && sudo chown 1000:1000 /mnt/big/pier
+echo "HARBOR_FILES_FOLDER=/mnt/big/pier" >> .env
+docker compose up -d
+```
+
+Without Docker set `HARBOR_FILES` to the folder.
 
 ## Use an iPhone as the remote
 
@@ -297,7 +332,6 @@ The iPhone controls the page you used last, and that page has to stay open. It w
 
 A browser can't do everything the app can. These are left out:
 
-- Torrents without a debrid service, and saving videos for offline use
 - Music and Games
 - The app's own voices for reading eBooks aloud. Your device's voices read them instead
 - Linking with Pier on a TV
@@ -319,6 +353,11 @@ All of these are optional. Docker reads them from a file called `.env` next to `
 | `HARBOR_HOSTS` | Your own domain, if you open Pier with one |
 | `HARBOR_TRUST_PROXY` | `1` when a web server with HTTPS is in front. Leave it out otherwise |
 | `HARBOR_MAX_STREAMS` | How many videos may be changed at the same time |
+| `HARBOR_TORRENTS`, `HARBOR_RECORDINGS`, `HARBOR_SAVED` | `0` switches that part off |
+| `HARBOR_TORRENT_GB`, `HARBOR_RECORDINGS_GB`, `HARBOR_SAVED_GB` | The most space each may use: 30, 50 and 100 if you leave it out. `0` means no limit but the disk |
+| `HARBOR_RECORDINGS_PARALLEL` | How many channels may be recorded at the same time, if not 2 |
+| `HARBOR_FILES_FOLDER` | With Docker, the folder on your server for recordings, saved files and torrents |
+| `HARBOR_FILES` | The same without Docker, if not `data/files` |
 | `HARBOR_NAME` | What an iPhone calls this server in its list |
 | `HARBOR_ANNOUNCE` | `0` stops iPhones from finding this server by themselves. `1` turns it on in Docker, where it only works with host networking |
 | `HARBOR_PORT` | The port, if not 8787. Not for Docker: use `HARBOR_HOST_PORT` |
@@ -369,11 +408,13 @@ At [HarborCommunity/Harbor](https://github.com/HarborCommunity/Harbor). Pier is 
 
 ## For developers
 
-The server is plain JavaScript (Node 22.12 or newer) with one package, `ws`.
+The server is plain JavaScript (Node 22.12 or newer) with two packages: `ws`, and `webtorrent` for torrents. Nothing is compiled, and no package may run a script when it is installed.
+
+`npm audit` names `ip`, which comes with `webtorrent`. Pier does not rely on it: its own guard checks every address the torrent part calls.
 
 | Folder | What's in it |
 | --- | --- |
-| `src` | The server: sign-in, saved data, address guard, add-on relay, socket proxy, update checks and the ffmpeg video pieces |
+| `src` | The server: sign-in, saved data, address guard, add-on relay, socket proxy, update checks, the ffmpeg video pieces, torrents, recordings and saved files |
 | `pages` | The sign-in and `/server` pages |
 | `web` | The built Pier app that browsers get |
 | `scripts` | `self-update.sh` / `.ps1` install updates, `release.sh` makes a release, `update-web.mjs` builds `web` again, `notices.mjs` collects the licences |

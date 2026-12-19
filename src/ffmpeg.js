@@ -3,12 +3,12 @@
 import { spawn } from "node:child_process";
 
 // No playlist formats (hls, dash, concat): those would let a file name other addresses to open.
-const FORMATS = "matroska,webm,mov,mp4,m4a,3gp,3g2,mj2,avi,mpegts,mpeg,flv,live_flv,asf,ogg,mp3,aac,flac,wav,ac3,eac3";
+export const FORMATS = "matroska,webm,mov,mp4,m4a,3gp,3g2,mj2,avi,mpegts,mpeg,flv,live_flv,asf,ogg,mp3,aac,flac,wav,ac3,eac3";
 const SAFE_INPUT = ["-protocol_whitelist", "http,tcp", "-format_whitelist", FORMATS];
 
 const running = new Set();
 
-function start(command, args, options) {
+export function start(command, args, options) {
   const child = spawn(command, args, { windowsHide: true, shell: false, ...options });
   running.add(child);
   const done = () => running.delete(child);
@@ -37,8 +37,8 @@ export function works(command) {
   });
 }
 
-/** What is inside a file. */
-export function probe(command, address) {
+/** What is inside a file. `time` is longer for a torrent, whose people may be slow. */
+export function probe(command, address, time = 60_000) {
   return new Promise((resolve, reject) => {
     const child = start(
       command,
@@ -51,7 +51,7 @@ export function probe(command, address) {
     );
     const chunks = [];
     let size = 0;
-    const timer = setTimeout(() => child.kill("SIGKILL"), 60_000);
+    const timer = setTimeout(() => child.kill("SIGKILL"), time);
     child.stdout.on("data", (chunk) => {
       size += chunk.length;
       if (size > 8 * 1024 * 1024) child.kill("SIGKILL");

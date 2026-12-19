@@ -7,5 +7,5 @@ if ! command -v node >/dev/null; then
   exit 1
 fi
 command -v ffmpeg >/dev/null || echo "ffmpeg is missing, so many videos will not play."
-[ -d node_modules/ws ] || npm ci --omit=dev --ignore-scripts --no-fund --no-audit
+{ [ -d node_modules/ws ] && [ -d node_modules/webtorrent ]; } || npm ci --omit=dev --omit=optional --ignore-scripts --no-fund --no-audit
 exec node src/main.js

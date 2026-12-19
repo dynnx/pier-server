@@ -252,7 +252,7 @@ if [ -n "$docker" ]; then
     exit 1
   fi
 else
-  run npm ci --omit=dev --ignore-scripts --no-fund --no-audit
+  run npm ci --omit=dev --omit=optional --ignore-scripts --no-fund --no-audit
   say "Stop Pier Server and start it again (start.sh or start.cmd) to use $latest."
 fi
 say "Pier Server is now $latest."

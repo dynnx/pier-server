@@ -1,1 +1,0 @@
-import{r as n}from"./hub-runtime-BWlGt1KW.js";const s=new Map;function a(t){return s.get(t)}function f(t,e){s.set(t,e)}function c(t,e){const[r,o]=n.useState(()=>s.has(t)?s.get(t):typeof e=="function"?e():e);return n.useEffect(()=>{s.set(t,r)},[t,r]),[r,o]}export{a as r,c as u,f as w};

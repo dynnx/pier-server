@@ -23,9 +23,12 @@ if errorlevel 1 (
   echo.
 )
 
-if not exist "node_modules\ws" (
+set "READY=1"
+if not exist "node_modules\ws" set "READY="
+if not exist "node_modules\webtorrent" set "READY="
+if not defined READY (
   echo Getting ready for the first start...
-  call npm ci --omit=dev --ignore-scripts --no-fund --no-audit
+  call npm ci --omit=dev --omit=optional --ignore-scripts --no-fund --no-audit
   if errorlevel 1 (
     echo That did not work. Check the internet connection and try again.
     pause

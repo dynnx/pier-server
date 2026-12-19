@@ -10,6 +10,8 @@ services:
       - "${HARBOR_HOST_PORT:-8787}:8787"
     volumes:
       - harbor-data:/data
+      # Recordings, saved files and torrents. Another disk: set HARBOR_FILES_FOLDER in .env.
+      - "${HARBOR_FILES_FOLDER:-harbor-files}:/files"
     environment:
       # All of these can stay empty. The README says what they do.
       HARBOR_PASSWORD: ${HARBOR_PASSWORD:-}
@@ -22,6 +24,13 @@ services:
       HARBOR_CAST_DISCOVERY: ${HARBOR_CAST_DISCOVERY:-}
       HARBOR_UPDATE_TOKEN: ${HARBOR_UPDATE_TOKEN:-}
       HARBOR_UPDATE_CHECK: ${HARBOR_UPDATE_CHECK:-}
+      HARBOR_TORRENTS: ${HARBOR_TORRENTS:-}
+      HARBOR_TORRENT_GB: ${HARBOR_TORRENT_GB:-}
+      HARBOR_RECORDINGS: ${HARBOR_RECORDINGS:-}
+      HARBOR_RECORDINGS_GB: ${HARBOR_RECORDINGS_GB:-}
+      HARBOR_RECORDINGS_PARALLEL: ${HARBOR_RECORDINGS_PARALLEL:-}
+      HARBOR_SAVED: ${HARBOR_SAVED:-}
+      HARBOR_SAVED_GB: ${HARBOR_SAVED_GB:-}
     read_only: true
     tmpfs:
       - /tmp
@@ -33,3 +42,5 @@ services:
 volumes:
   harbor-data:
     name: harbor-data
+  harbor-files:
+    name: harbor-files

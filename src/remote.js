@@ -259,7 +259,7 @@ export async function createRemote({ config, log = console, now = () => Date.now
     }
     let body = "";
     if (method === "POST") {
-      body = await readText(request, pairs ? MAX_PAIR_BODY : ["/sync", "/vault"].includes(at) ? MAX_SYNC_BODY : MAX_BODY);
+      body = await readText(request, pairs ? MAX_PAIR_BODY : ["/sync", "/vault", "/manga/sync"].includes(at) ? MAX_SYNC_BODY : MAX_BODY);
       if (body === null) return refuse(413, "too-large");
     }
     if (!pairs) return pass(mine, { method, path, query, authorization, body });

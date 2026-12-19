@@ -1,0 +1,1 @@
+import{hC as s}from"./hub-runtime-D11jpx9i.js";function u(a,e){const o=a.status?s[a.status.toUpperCase()]??a.status:null;return[a.score?`★ ${a.score.toFixed(1)}`:null,o?e(o):null,a.year?String(a.year):null,a.genres.slice(0,3).map(r=>e(r)).join(", ")].filter(Boolean).join(" · ")}export{u as b};

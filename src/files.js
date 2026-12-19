@@ -40,3 +40,16 @@ export const readIfThere = (path) =>
 
 export const remove = (path) => retry(() => rm(path, { recursive: true, force: true }));
 export const makeFolder = (path) => mkdir(path, { recursive: true, mode: 0o700 });
+
+/** Waits until a stream that is full takes more, or is closed. Leaves no listeners behind. */
+export const drained = (stream) =>
+  new Promise((resolve) => {
+    const done = () => {
+      stream.off("drain", done);
+      stream.off("close", done);
+      resolve();
+    };
+    stream.on("drain", done);
+    stream.on("close", done);
+    if (stream.destroyed) done();
+  });

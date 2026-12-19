@@ -15,7 +15,7 @@ const TOMBSTONE_DAYS = 90;
 
 export class LimitError extends Error {}
 
-async function readKey(data) {
+export async function readKey(data) {
   const path = join(data, "secret.key");
   const saved = await readIfThere(path);
   if (saved) {
@@ -33,7 +33,7 @@ async function readKey(data) {
 
 const fileFor = (name) => `${createHash("sha256").update(name).digest("hex")}.bin`;
 
-function seal(key, file, value) {
+export function seal(key, file, value) {
   const iv = randomBytes(12);
   const cipher = createCipheriv("aes-256-gcm", key, iv);
   cipher.setAAD(Buffer.from(file));
@@ -41,7 +41,7 @@ function seal(key, file, value) {
   return Buffer.concat([MAGIC, iv, cipher.getAuthTag(), body]);
 }
 
-function unseal(key, file, bytes) {
+export function unseal(key, file, bytes) {
   if (!bytes.subarray(0, 4).equals(MAGIC)) throw new Error("unknown format");
   const cipher = createDecipheriv("aes-256-gcm", key, bytes.subarray(4, 16));
   cipher.setAAD(Buffer.from(file));

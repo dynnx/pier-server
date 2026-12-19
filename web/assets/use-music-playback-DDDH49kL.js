@@ -1,0 +1,1 @@
+import{r as n,ey as u,ev as r}from"./hub-runtime-D11jpx9i.js";function a(i){let e;return()=>{const{currentTime:o,...t}=i();return(!e||Object.keys(t).some(c=>!Object.is(t[c],e[c])))&&(e=t),e}}const s=a(r);function m(){return n.useSyncExternalStore(u,s,s)}function b(){return n.useSyncExternalStore(u,()=>r().currentTime,()=>r().currentTime)}export{b as a,m as u};

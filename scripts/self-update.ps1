@@ -252,7 +252,7 @@ try {
       Stop-Update 'Pier Server was put back.'
     }
   } else {
-    Run 'npm' @('ci', '--omit=dev', '--ignore-scripts', '--no-fund', '--no-audit') | Out-Null
+    Run 'npm' @('ci', '--omit=dev', '--omit=optional', '--ignore-scripts', '--no-fund', '--no-audit') | Out-Null
     Say "Stop Pier Server and start it again (start.cmd) to use $Latest."
   }
   Say "Pier Server is now $Latest."

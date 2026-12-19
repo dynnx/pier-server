@@ -25,10 +25,16 @@ export async function readJson(request, limit) {
   if (!/^application\/json\b/i.test(request.headers["content-type"] ?? "")) throw new HttpError(415, "Send JSON.");
   const chunks = [];
   let size = 0;
-  for await (const chunk of request) {
-    size += chunk.length;
-    if (size > limit) throw new HttpError(413, "That is too big.");
-    chunks.push(chunk);
+  // Uploads of files may take long, these may not.
+  const late = setTimeout(() => request.destroy(), 120_000);
+  try {
+    for await (const chunk of request) {
+      size += chunk.length;
+      if (size > limit) throw new HttpError(413, "That is too big.");
+      chunks.push(chunk);
+    }
+  } finally {
+    clearTimeout(late);
   }
   try {
     const value = JSON.parse(Buffer.concat(chunks).toString("utf8"));

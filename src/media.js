@@ -7,6 +7,7 @@ import { join } from "node:path";
 import { setTimeout as wait } from "node:timers/promises";
 import { killAll, probe, segmentRun, works } from "./ffmpeg.js";
 import { makeFolder, remove } from "./files.js";
+import { HttpError } from "./http.js";
 import { cutsFrom, evenCuts, keyframeTimes } from "./keyframes.js";
 import { createMoments } from "./moments.js";
 import { isPlaylist, pieceFor, readPiece, rewritePlaylist } from "./playlist.js";
@@ -94,8 +95,14 @@ function canCopy(video, caps) {
   return false;
 }
 
-/** `addons` opens what an add-on's code chose: public addresses only. */
-export async function createMedia({ config, upstream, addons = upstream, log = console }) {
+/** What this server has itself: a torrent, a recording, or something that was saved. */
+const OWN = /^(torrent|recording|saved):\/\//;
+
+/**
+ * `addons` opens what an add-on's code chose: public addresses only.
+ * `own` gives the source for an address of this server itself (see OWN).
+ */
+export async function createMedia({ config, upstream, addons = upstream, own = () => null, log = console }) {
   const temp = join(config.data, "tmp");
   await remove(temp);
   await makeFolder(temp);
@@ -113,7 +120,8 @@ export async function createMedia({ config, upstream, addons = upstream, log = c
     try {
       first = await source.open("bytes=0-65535");
     } catch (error) {
-      throw new MediaError(error.code === "EBLOCKED" ? error.message : "The video's server did not answer.");
+      if (error.code === "EBLOCKED" || error instanceof HttpError) throw new MediaError(error.message, error.status);
+      throw new MediaError("The video's server did not answer.");
     }
     if (first.status >= 400) {
       first.close();
@@ -122,7 +130,7 @@ export async function createMedia({ config, upstream, addons = upstream, log = c
     const chunks = [];
     let got = 0;
     try {
-      const stop = setTimeout(() => first.close(), 15_000);
+      const stop = setTimeout(() => first.close(), source.patience ?? 15_000);
       for await (const chunk of first.stream) {
         chunks.push(chunk);
         got += chunk.length;
@@ -134,7 +142,7 @@ export async function createMedia({ config, upstream, addons = upstream, log = c
     }
     first.close();
     const bytes = Buffer.concat(chunks);
-    if (!bytes.length) throw new MediaError("The video's server sent nothing.");
+    if (!bytes.length) throw new MediaError(source.silent ?? "The video's server sent nothing.");
     const total = Number(/\/(\d+)$/.exec(first.headers["content-range"] ?? "")?.[1] ?? 0);
     return { bytes, size: first.status === 206 ? total : 0 };
   }
@@ -148,6 +156,11 @@ export async function createMedia({ config, upstream, addons = upstream, log = c
     const way = addon === true ? addons : upstream;
     const sourceOf = (address, named) => {
       if (typeof address !== "string" || address.length > 16_384) throw new MediaError("That is not a web address.", 400);
+      if (OWN.test(address)) {
+        const mine = addon === true ? null : own(address);
+        if (!mine) throw new MediaError("That is not here.", 404);
+        return mine;
+      }
       try {
         return createSource(way, address, cleanRequestHeaders(named, true));
       } catch {
@@ -218,7 +231,7 @@ export async function createMedia({ config, upstream, addons = upstream, log = c
     let heard;
     try {
       [info, heard] = await Promise.all([
-        probe(config.ffprobe, session.route.address),
+        probe(config.ffprobe, session.route.address, session.source.patience && 180_000),
         sound && probe(config.ffprobe, sound.route.address),
       ]);
     } catch (error) {

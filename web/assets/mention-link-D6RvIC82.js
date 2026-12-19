@@ -1,0 +1,1 @@
+import{u as s,j as r,dl as i,dm as a}from"./hub-runtime-D11jpx9i.js";function u({handle:e,label:o,onOpen:t}){const n=s();return r.jsx(i,{handle:e,children:r.jsx("button",{type:"button",onClick:()=>t?t(e):a(e),"aria-label":n("Open @{handle} profile",{handle:e}),className:"rounded-[4px] font-semibold text-accent transition-colors hover:underline",children:o})})}export{u as M};

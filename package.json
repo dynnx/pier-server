@@ -15,6 +15,7 @@
     "update-web": "node scripts/update-web.mjs"
   },
   "dependencies": {
+    "webtorrent": "3.0.21",
     "ws": "8.19.0"
   }
 }

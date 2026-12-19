@@ -11,11 +11,14 @@ import { clientAddress, cookie, hostAllowed, HttpError, isSecure, readJson, same
 import { createCast } from "./cast/index.js";
 import { CastError } from "./cast/home.js";
 import { createMedia, MediaError } from "./media.js";
+import { createRecordings } from "./recordings/index.js";
 import { createRemote } from "./remote.js";
+import { createSaved } from "./saved.js";
 import { createSocket } from "./socket.js";
 import { openFolder, scriptHashes } from "./static.js";
 import { LimitError, openStore } from "./store.js";
 import { openSubling } from "./subling.js";
+import { createTorrents } from "./torrents/index.js";
 import { createUpstream } from "./upstream.js";
 import { createUpdater } from "./updates.js";
 
@@ -75,11 +78,18 @@ export async function createApp(config, { log = console, resolve } = {}) {
   const guard = createGuard({ allow: config.allowHosts, resolve });
   const upstream = createUpstream(guard);
   const addons = createUpstream(createGuard({ resolve, publicOnly: true }));
-  const media = await createMedia({ config, upstream, addons, log });
+  const torrents = await createTorrents({ config, upstream, addons, log });
+  /** What the player opens for torrent://, recording:// and saved:// addresses. */
+  const own = (url) => (url.startsWith("torrent:") ? torrents : url.startsWith("recording:") ? recordings : saved).source(url);
+  const media = await createMedia({ config, upstream, addons, own, log });
   const remote = await createRemote({ config, log });
   const cast = await createCast({ config, media, log, inContainer: Boolean(process.env.HARBOR_IN_CONTAINER) });
   const socket = createSocket({ upstream, addons, store, auth, remote });
   const subling = await openSubling(config.data, { log, tell: (notice, page) => socket.tell(notice, page) });
+  const tell = (notice) => socket.tell(notice);
+  const recordings = await createRecordings({ config, upstream, addons, hasFfmpeg: media.hasFfmpeg, tell, log });
+  const saved = await createSaved({ config, upstream, addons, own: (url) => torrents.source(url), tell, log });
+  const can = { torrents: torrents.on, recordings: recordings.on, saved: saved.on };
   const web = await openFolder(config.web);
   const pages = await openFolder(join(ROOT, "pages"));
   const { version } = JSON.parse(await readFile(join(ROOT, "package.json"), "utf8"));
@@ -132,9 +142,21 @@ export async function createApp(config, { log = console, resolve } = {}) {
       if (!answer) throw new HttpError(404, "Not found.");
       return send(response, 200, answer, renew);
     }
+    const part = /^\/api\/(torrents|recordings|saved)(?=\/|$)/.exec(path)?.[1];
+    if (part) {
+      const sent = method === "PUT" && /^\/api\/saved\/([0-9a-f]{16})\/(page|file|poster)(?:\/(\d{1,4}))?$/.exec(path);
+      if (sent) {
+        await saved.upload(request, sent[1], sent[2], Number(sent[3] ?? -1));
+        return send(response, 200, { ok: true }, renew);
+      }
+      const body = method === "POST" ? await readJson(request, 20 * 1024 * 1024) : {};
+      const answer = await { torrents, recordings, saved }[part].route(method, path, body);
+      if (!answer) throw new HttpError(404, "Not found.");
+      return send(response, 200, answer, renew);
+    }
     switch (`${method} ${path}`) {
       case "GET /api/state":
-        return send(response, 200, { rev: store.rev, items: store.all(), ticket: ticketFor(session), version, ffmpeg: media.hasFfmpeg }, renew);
+        return send(response, 200, { rev: store.rev, items: store.all(), ticket: ticketFor(session), version, ffmpeg: media.hasFfmpeg, can }, renew);
       case "POST /api/store": {
         const { from, writes } = await readJson(request, 64 * 1024 * 1024);
         if (!Array.isArray(writes) || writes.length > 2000) throw new HttpError(400, "Nothing to save.");
@@ -171,6 +193,7 @@ export async function createApp(config, { log = console, resolve } = {}) {
         return send(response, 200, {
           version,
           ffmpeg: media.hasFfmpeg,
+          can,
           fixedPassword: auth.fixedPassword,
           saved: Object.keys(store.all()).length,
           ...media.stats(),
@@ -223,12 +246,19 @@ export async function createApp(config, { log = console, resolve } = {}) {
 
     const session = sessionOf(request);
     if (!session) {
-      if (!path.startsWith("/media/") && !/\.\w+$/.test(path)) return response.writeHead(302, { location: "/login", "cache-control": "no-store" }).end();
+      if (!/^\/(media|files)\//.test(path) && !/\.\w+$/.test(path)) return response.writeHead(302, { location: "/login", "cache-control": "no-store" }).end();
       throw new HttpError(401, "Sign in first.");
     }
     if (OWN_PAGES.has(path)) return pages.serve(request, response, OWN_PAGES.get(path), { "content-security-policy": PAGE_POLICY });
     const video = /^\/media\/([0-9a-f]{32})\/(.+)$/.exec(path);
     if (video) return media.handle(request, response, video[1], video[2], new URLSearchParams(at < 0 ? "" : request.url.slice(at + 1)), session.id);
+    const file = /^\/files\/(saved|recordings)\/([0-9a-f]{16})\/(poster|file|page\/(\d{1,4}))$/.exec(path);
+    if (file) {
+      const download = new URLSearchParams(at < 0 ? "" : request.url.slice(at + 1)).get("download") === "1";
+      if (file[1] === "saved") return saved.serve(request, response, file[2], file[3].split("/")[0], Number(file[4] ?? -1), download);
+      if (file[3] === "file") return recordings.serve(request, response, file[2], download);
+    }
+    if (path.startsWith("/files/")) throw new HttpError(404, "Not found.");
     if (path === "/plugin-worker.js" && web.has(path)) return web.serve(request, response, path, { "content-security-policy": PLUGIN_POLICY });
     // The app shows some of its own files in a frame, so those may be framed, but only by the app.
     if (/^\/subling\/.*\.html$/.test(path) && web.has(path))
@@ -255,7 +285,8 @@ export async function createApp(config, { log = console, resolve } = {}) {
       request.resume();
     });
   });
-  server.requestTimeout = 120_000;
+  // Long enough to send a whole book over a slow line. Small requests have a limit of their own (readJson).
+  server.requestTimeout = 900_000;
 
   server.on("upgrade", (request, stream, head) => {
     stream.on("error", () => {});
@@ -275,6 +306,9 @@ export async function createApp(config, { log = console, resolve } = {}) {
     auth,
     store,
     media,
+    torrents,
+    recordings,
+    saved,
     updates,
     version,
     async listen() {
@@ -291,7 +325,10 @@ export async function createApp(config, { log = console, resolve } = {}) {
       server.close();
       server.closeAllConnections();
       await cast.stop();
+      await recordings.stop();
+      await saved.stop();
       await media.stop();
+      await torrents.stop();
       upstream.close();
       addons.close();
       await store.settle();

@@ -13,7 +13,7 @@ const quiet = { log() {}, warn() {}, error() {} };
 
 export async function folder(t) {
   const path = await mkdtemp(join(tmpdir(), "harbor-test-"));
-  t.after(() => rm(path, { recursive: true, force: true }));
+  t.after(() => rm(path, { recursive: true, force: true, maxRetries: 10 }));
   return path;
 }
 
@@ -90,6 +90,9 @@ export async function connect(s, { cookie, ticket, origin = s.base, page = "p1" 
 }
 
 export async function serve(t, { env = {}, data, resolve, log = quiet } = {}) {
+  // Stopped before its folder goes: hooks run in the order they were added.
+  let close = async () => {};
+  t.after(() => close());
   const home = data ?? (await folder(t));
   const web = join(home, "..", `${home.split(/[\\/]/).at(-1)}-web`);
   await mkdir(join(web, "assets"), { recursive: true });
@@ -100,11 +103,10 @@ export async function serve(t, { env = {}, data, resolve, log = quiet } = {}) {
   const app = await createApp(config, { log, resolve });
   const port = await app.listen();
   let closed = false;
-  const close = async () => {
+  close = async () => {
     if (!closed) await app.close();
     closed = true;
   };
-  t.after(close);
   const base = `http://127.0.0.1:${port}`;
   const jar = { cookie: "" };
 

@@ -1,0 +1,1 @@
+import{i as a}from"./main-CcDTKAB5.js";async function o(i=!1){return a("anime4k_download",{force:i})}async function t(){return a("anime4k_dir")}let n=null,e=null;function c(){return n??=t().then(Boolean).catch(()=>!1),n}function l(){return e??=o(!1).then(()=>{}).catch(()=>{}),e}export{t as anime4kDir,c as anime4kPackComplete,o as downloadAnime4k,l as repairAnime4kPack};
